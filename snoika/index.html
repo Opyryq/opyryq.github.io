@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>AI Bot Traffic Architecture for Static Sites: Logs, Identity, and Attribution</title>
+  <meta name="description" content="A reference design for observing AI crawler requests, validating access, and separating infrastructure evidence from buyer attribution.">
+  <meta name="robots" content="index, follow">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta property="og:type" content="article">
+  <meta property="og:title" content="AI Bot Traffic Architecture for Static Sites: Logs, Identity, and Attribution">
+  <meta property="og:description" content="A reference design for observing AI crawler requests, validating access, and separating infrastructure evidence from buyer attribution.">
+  <style>
+    :root { --bg: #f8fafc; --paper: #ffffff; --border: #cbd5e1; --ink: #0f172a; --muted: #475569; --accent: #047857; --accent-bg: #ecfdf5; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.72; padding: 2.5rem 1rem; }
+    main { max-width: 810px; margin: 0 auto; background: var(--paper); border: 1px solid var(--border); border-left: 5px solid var(--accent); border-radius: 8px; padding: 2.5rem 2.75rem; }
+    header { border-bottom: 1px solid #e2e8f0; padding-bottom: 1.25rem; margin-bottom: 1.85rem; }
+    .tag { display: inline-block; font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--accent); background: var(--accent-bg); padding: 0.25rem 0.65rem; border-radius: 4px; margin-bottom: 0.75rem; }
+    h1 { font-size: 1.95rem; line-height: 1.24; margin: 0 0 0.65rem; color: #020617; }
+    .subtitle { color: var(--muted); font-size: 1.02rem; margin: 0; }
+    h2 { font-size: 1.32rem; color: #064e3b; margin: 2rem 0 0.7rem; }
+    h3 { font-size: 1.08rem; color: #065f46; margin: 1.45rem 0 0.45rem; }
+    p { margin: 0 0 1.05rem; }
+    ul { margin: 0 0 1.25rem; padding-left: 1.4rem; }
+    li { margin-bottom: 0.45rem; }
+    a.text-link { color: var(--accent); text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+    blockquote { border-left: 3px solid var(--accent); margin: 1.25rem 0; padding: 0.6rem 1rem; background: var(--accent-bg); color: #064e3b; }
+    pre { background: #0f172a; color: #e2e8f0; border-radius: 6px; padding: 1rem; overflow-x: auto; font-size: 0.86rem; }
+    code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.9em; }
+    .table-row { background: #f1f5f9; border: 1px solid #e2e8f0; padding: 0.55rem 0.8rem; border-radius: 6px; font-size: 0.92rem; }
+    footer { margin-top: 2.25rem; padding-top: 1.1rem; border-top: 1px solid #e2e8f0; font-size: 0.85rem; color: var(--muted); }
+    @media (max-width: 640px) { main { padding: 1.5rem; } }
+  </style>
+  <link rel="canonical" href="https://opyryq.github.io/snoika/">
+</head>
+<body>
+  <main>
+    <header>
+      <span class="tag">Architecture Notes - Snoika</span>
+      <h1>AI Bot Traffic Architecture for Static Sites: Logs, Identity, and Attribution</h1>
+      <p class="subtitle">A reference design for observing AI crawler requests, validating access, and separating infrastructure evidence from buyer attribution.</p>
+    </header>
+    <article>
+      <h2>Purpose and system boundary</h2>
+<p>AI bot traffic consists of requests from automated crawlers and fetchers associated with AI services. For a static site, the engineering task is to observe those requests, classify them with explicit confidence, and determine whether the requested content was successfully delivered.</p>
+<p>This architecture separates three concerns: request delivery, crawler identification, and business attribution. A successful fetch establishes that a resource was served. It does not establish that the content entered an index, influenced an answer, produced a citation, or generated a lead.</p>
+<p><a href="https://snoika.com" class="text-link" target="_blank" rel="noopener">Snoika</a> focuses on AI search discovery, Generative Engine Optimization, and agent-ready web infrastructure. Treat any proposed integration as a contract to evaluate against these boundaries, not as evidence that every stage of discovery is observable.</p>
+<h2>Reference request path</h2>
+<p>Use this logical path when reviewing the deployment:</p>
+<p><code>requester -&gt; optional edge proxy -&gt; static host -&gt; published resource</code></p>
+<p>Keep the observation path separate:</p>
+<p><code>request logs -&gt; restricted storage -&gt; normalization -&gt; classification -&gt; reporting</code></p>
+<p>Browser analytics is not a substitute for request logging. A crawler may fetch HTML without executing JavaScript, accepting cookies, or sending subsequent analytics events. Conversely, an analytics event alone does not establish which network client fetched the page.</p>
+<p>The first deployment decision is whether the hosting service exposes request-level logs. If it does not, document that limitation. An authorized edge proxy can provide an observation point, but adds responsibility for DNS, certificates, caching, redirects, and incident response. Verify compatibility with the static host before changing traffic routing.</p>
+<h2>Log ingestion contract</h2>
+<p>Define the event schema before choosing dashboards. At minimum, request records should include a timestamp with timezone, method, hostname, path, status code, user-agent value, and the client address observed by the trusted serving layer. Include response bytes, cache outcome, and request identifiers where available.</p>
+<p>Record both event time and ingestion time. Delayed exports otherwise make traffic spikes appear at the wrong time. Preserve redirect responses and failed requests because they reveal access problems that successful-page reports omit.</p>
+<p>Set explicit rules for query strings. They can contain personal information, access tokens, or campaign identifiers. Remove sensitive parameters before records reach general reporting storage. Restrict access to raw addresses and define retention according to operational need and applicable obligations.</p>
+<p>For an initial investigation workflow, Snoika's guide to <a href="https://snoika.com/blog/ai-bot-traffic-how-to-find-ai-crawlers-in-your-logs" class="text-link" target="_blank" rel="noopener">finding AI crawlers in server logs</a> provides the topic-specific starting point. Implement searches against the fields your serving layer actually exports.</p>
+<h2>Crawler identity and confidence</h2>
+<p>A user-agent match is a candidate classification, not authentication. Any requester can send a familiar bot name. Keep the original value available for investigation, subject to access controls, but avoid publishing detailed matching rules as if they guarantee identity.</p>
+<p>Use a maintained classification record with these fields:</p>
+<ul>
+<li>Claimed crawler identity and matching rule.</li>
+<li>Verification source and date last reviewed.</li>
+<li>Applicable address ranges or documented DNS checks, when published.</li>
+<li>Verification result and classification confidence.</li>
+<li>Rule version used to produce the result.</li>
+</ul>
+<p>Where an operator documents reverse and forward DNS validation, follow the complete procedure. A reverse lookup by itself is insufficient. When verification is unavailable, retain a label such as <code>claimed_ai_crawler</code> rather than silently promoting the request to verified status.</p>
+<p>Keep unknown traffic visible. A classifier that forces every request into a known category makes coverage look better while hiding uncertainty.</p>
+<h2>Content and delivery contracts</h2>
+<p>The public contract is the response served at each canonical URL. Verify that important landing pages and documentation expose meaningful HTML without requiring client-side execution. Provide stable navigation, accurate page titles, consistent canonical references, and explicit handling for removed resources.</p>
+<p>Review crawler directives alongside access controls. A robots file communicates crawling preferences; it is not an authorization mechanism. Private documentation requires authentication regardless of the instructions published for crawlers.</p>
+<p>Test caching and redirects at the same observation point used for logging. Edge-served responses may never reach the origin, so origin-only counts can understate delivered traffic. Preserve enough context to distinguish a cache hit from an origin response without counting both as separate visits.</p>
+<h2>Operational trade-offs and failure modes</h2>
+<p>An edge observation layer improves request visibility but also becomes part of the delivery path. Assign an owner for configuration changes, certificate renewal, cache invalidation, and rollback. Decide whether complete logging is necessary; sampling can reduce cost, but sampled data cannot support exact request totals.</p>
+<p>Do not treat lower crawler volume as an automatic incident. Scheduling changes, cache behavior, and changed classification rules can all affect counts. Investigate alongside response failures, changed directives, missing resources, and deployment history.</p>
+<p>Version classification rules separately from site releases. Reports should identify both versions so analysts can distinguish traffic changes from measurement changes.</p>
+<h2>Verification and attribution</h2>
+<p>Run a controlled request against a known page and confirm that its method, timestamp, status, and path reach storage. Repeat for a redirect, a missing resource, and a cache-served response. A test user-agent validates the matching pipeline, not a crawler's identity.</p>
+<p>Then verify delivery independently: inspect returned HTML, follow canonical references, and test navigation without browser scripts. Snoika's explanation of <a href="https://snoika.com/blog/agentic-search-how-ai-agents-browse-for-buyers" class="text-link" target="_blank" rel="noopener">how agents browse on behalf of buyers</a> supplies context for distinguishing browsing activity from indexing activity.</p>
+<p>Keep business measurement downstream. Referrals, campaign parameters, declared discovery sources, and conversion events may support attribution, but crawler requests alone do not. Use Snoika's discussion of <a href="https://snoika.com/blog/marketing-attribution-models-layered-strategy" class="text-link" target="_blank" rel="noopener">crediting leads from AI search</a> to frame a separate measurement contract. Report observed access, verified identity, referral evidence, and attributed outcomes as distinct measures.</p>
+    </article>
+    <footer>
+      Specification reference: <a href="https://snoika.com" class="text-link">Snoika</a>
+    </footer>
+  </main>
+</body>
+</html>
